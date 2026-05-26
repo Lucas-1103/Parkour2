@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Runner 3D - 霓虹大飛躍版</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: linear-gradient(180deg, #1a0033 0%, #ff00aa 50%, #00ffff 100%);
+            background-size: 100% 200%;
+            animation: gradientMove 12s ease infinite;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: #fff;
+            user-select: none;
+        }
+
+        @keyframes gradientMove {
+            0% { background-position: 50% 0%; }
+            50% { background-position: 50% 100%; }
+            100% { background-position: 50% 0%; }
+        }
+
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            pointer-events: none;
+            z-index: 5;
+        }
+        .score-box {
+            font-size: 28px;
+            font-weight: bold;
+            text-shadow: 0 0 10px #00ffff, 0 0 20px #00ffff;
+            color: #00ffff;
+        }
+        .cores-box {
+            font-size: 20px;
+            font-weight: bold;
+            color: #ff00ff;
+            text-shadow: 0 0 10px #ff00ff;
+            margin: 5px 0;
+        }
+        .highscore-box {
+            font-size: 16px;
+            color: #eee;
+            opacity: 0.8;
+        }
+        #shield-indicator {
+            display: none;
+            background: rgba(0, 255, 100, 0.2);
+            border: 1px solid #00ff66;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 14px;
+            color: #00ff66;
+            font-weight: bold;
+            text-shadow: 0 0 5px #00ff66;
+            margin-top: 8px;
+            width: fit-content;
+            animation: pulse 1s infinite alternate;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 0.6; box-shadow: 0 0 5px #00ff66; }
+            100% { opacity: 1; box-shadow: 0 0 15px #00ff66; }
+        }
+
+        #control-panel {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(25, 0, 50, 0.75);
+            backdrop-filter: blur(8px);
+            padding: 20px;
+            border-radius: 12px;
+            border: 2px solid #ff00aa;
+            box-shadow: 0 0 20px rgba(255, 0, 170, 0.5);
+            width: 220px;
+            z-index: 5;
+        }
+        #control-panel h3 {
+            margin: 0 0 15px 0;
+            font-size: 16px;
+            color: #ff00aa;
+            text-shadow: 0 0 8px #ff00aa;
+            text-align: center;
+        }
+        .setting-group {
+            margin-bottom: 15px;
+        }
+        .setting-group label {
+            display: block;
+            font-size: 13px;
+            margin-bottom: 5px;
+            color: #ddd;
+        }
+        .setting-group .val-display {
+            float: right;
+            color: #00ffff;
+            font-weight: bold;
+        }
+        .setting-group input[type=range] {
+            width: 100%;
+            margin-top: 5px;
+            background: #440066;
+            cursor: pointer;
+        }
+
+        #controls-guide {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(20, 0, 40, 0.7);
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid #ff00aa;
+            font-size: 14px;
+            line-height: 1.6;
+            z-index: 5;
+        }
+        .key {
+            background: #ff00aa;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-weight: bold;
+        }
+
+        #game-over-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: rgba(15, 0, 30, 0.85);
+            backdrop-filter: blur(10px);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+            display: none;
+        }
+        h1 {
+            font-size: 65px;
+            margin: 0 0 10px 0;
+            color: #ff0055;
+            text-shadow: 0 0 25px #ff0055;
+            letter-spacing: 6px;
+        }
+        #restart-btn {
+            margin-top: 30px;
+            padding: 14px 50px;
+            font-size: 22px;
+            font-weight: bold;
+            background: linear-gradient(45deg, #ff0055, #00ffff);
+            border: none;
+            color: white;
+            border-radius: 30px;
+            cursor: pointer;
+            box-shadow: 0 0 20px #ff0055;
+            transition: transform 0.1s, box-shadow 0.2s;
+        }
+        #restart-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 35px #00ffff;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+
+    <div id="ui-layer">
+        <div class="score-box">SCORE: <span id="score-val">0</span></div>
+        <div class="cores-box">CORES: <span id="cores-val">0</span></div>
+        <div class="highscore-box">HI-SCORE: <span id="highscore-val">0</span></div>
+        <div id="shield-indicator">🛡️ 量子護盾已啟動</div>
+    </div>
+
+    <div id="control-panel">
+        <h3>霓虹速度控制核心</h3>
+        <div class="setting-group">
+            <label>初始前進速度 <span id="init-speed-text" class="val-display">0.25</span></label>
+            <input type="range" id="init-speed-slider" min="0.10" max="0.60" step="0.05" value="0.25">
+        </div>
+        <div class="setting-group">
+            <label>動態每秒加速度 <span id="acc-text" class="val-display">0.00012</span></label>
+            <input type="range" id="acc-slider" min="0.00000" max="0.00060" step="0.00002" value="0.00012">
+        </div>
+    </div>
+
+    <div id="controls-guide">
+        實時速度: <span id="speed-val" style="color:#00ffff; font-weight:bold;">0</span><br><br>
+        <span class="key">A</span> / <span class="key">←</span> : 向左閃避<br>
+        <span class="key">D</span> / <span class="key">→</span> : 向右閃避<br>
+        <span class="key">Space</span> / <span class="key">W</span> : 超遠跳躍 (<span style="color:#00ffff">空中二段跳</span>)<br>
+        <span class="key">S</span> / <span class="key">↓</span> : 契地滑行 (穿過黃色高空障礙)
+    </div>
+
+    <div id="game-over-screen">
+        <h1>GAME OVER</h1>
+        <p>最終得分: <span id="final-score">0</span></p>
+        <button id="restart-btn">再次挑戰</button>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <script>
+        const gameState = {
+            speed: 0.25,
+            initSpeedSetting: 0.25, 
+            maxSpeed: 0.95,         
+            acceleration: 0.00012,
+            gameOver: false,
+            score: 0,
+            coresCollected: 0,
+            highScore: localStorage.getItem('parkour_highscore') || 0
+        };
+
+        const player = {
+            velocity: { y: 0 },
+            isGrounded: true,
+            jumpCount: 0,
+            isDucking: false,
+            hasShield: false,
+            width: 0.8,
+            height: 1.6,
+            depth: 0.8
+        };
+
+        const keys = { Left: false, Right: false };
+        let scene, camera, renderer, dirLight;
+        let platforms = [];
+        let obstacles = [];
+        let items = [];
+
+        let nextZ = 5;
+        let lastX = 0;
+        let lastY = 0;
+
+        function initEngine() {
+            const container = document.getElementById('canvas-container');
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0xff00aa, 0.015);
+
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+            
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.35);
+            scene.add(ambientLight);
+
+            dirLight = new THREE.DirectionalLight(0xffffff, 1.0);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 1024;
+            dirLight.shadow.mapSize.height = 1024;
+            scene.add(dirLight);
+
+            const sideLight = new THREE.PointLight(0x00ffff, 1.5, 30);
+            sideLight.position.set(-10, 5, 0);
+            scene.add(sideLight);
+
+            player.group = new THREE.Group();
+            const meshGeo = new THREE.BoxGeometry(player.width, player.height, player.depth);
+            player.material = new THREE.MeshStandardMaterial({ 
+                color: 0xffff00, 
+                emissive: 0x555500,
+                roughness: 0.1,
+                metalness: 0.3
+            });
+            player.mesh = new THREE.Mesh(meshGeo, player.material);
+            player.mesh.castShadow = true;
+            player.mesh.position.y = player.height / 2;
+            player.group.add(player.mesh);
+            scene.add(player.group);
+
+            document.getElementById('highscore-val').innerText = gameState.highScore;
+
+            window.addEventListener('resize', onWindowResize);
+            setupControls();
+            setupSliders(); 
+            document.getElementById('restart-btn').addEventListener('click', resetGame);
+        }
+
+        function setupSliders() {
+            const initSpeedSlider = document.getElementById('init-speed-slider');
+            const accSlider = document.getElementById('acc-slider');
+            const initSpeedText = document.getElementById('init-speed-text');
+            const accText = document.getElementById('acc-text');
+
+            initSpeedSlider.addEventListener('input', (e) => {
+                const val = parseFloat(e.target.value);
+                gameState.initSpeedSetting = val;
+                initSpeedText.innerText = val.toFixed(2);
+                if (gameState.score === 0 || gameState.gameOver) {
+                    gameState.speed = val;
+                }
+            });
+
+            accSlider.addEventListener('input', (e) => {
+                const val = parseFloat(e.target.value);
+                gameState.acceleration = val;
+                accText.innerText = val.toFixed(5);
+            });
+        }
+
+        function setupControls() {
+            window.addEventListener('keydown', (e) => {
+                if (gameState.gameOver) return;
+
+                if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.Left = true;
+                if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.Right = true;
+                
+                if (e.code === 'Space' || e.code === 'KeyW' || e.code === 'ArrowUp') {
+                    if (player.isGrounded) {
+                        player.velocity.y = 0.23; // 搭配超低重力，給予適當的向上推力
+                        player.isGrounded = false;
+                        player.jumpCount = 1;
+                    } else if (player.jumpCount === 1) {
+                        player.velocity.y = 0.20; // 二段跳空中再滑翔
+                        player.jumpCount = 2;
+                    }
+                }
+
+                if (e.code === 'KeyS' || e.code === 'ArrowDown') {
+                    if (!player.isDucking) {
+                        player.isDucking = true;
+                        player.mesh.scale.y = 0.4; 
+                        player.mesh.position.y = (player.height * 0.4) / 2;
+                    }
+                }
+            });
+
+            window.addEventListener('keyup', (e) => {
+                if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.Left = false;
+                if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.Right = false;
+                
+                if (e.code === 'KeyS' || e.code === 'ArrowDown') {
+                    player.isDucking = false;
+                    player.mesh.scale.y = 1.0;
+                    player.mesh.position.y = player.height / 2;
+                }
+            });
+        }
+
+        function generatePlatform() {
+            const progress = Math.min(1, (gameState.speed - 0.15) / (gameState.maxSpeed - 0.15)); 
+            
+            // 由於跳跃距離大增，允許生成更大的平台間距(gap)來考驗玩家的滯空操作
+            const gap = 5 + Math.random() * 6 + (progress * 8); 
+            const width = Math.max(1.4, 4.0 - (progress * 2.4)); 
+            const length = 15 + Math.random() * 10;
+            const height = 1.5;
+
+            let deltaX = (Math.random() - 0.5) * 7.5;
+            let deltaY = (Math.random() - 0.4) * 4.5; 
+
+            let currentX = lastX + deltaX;
+            let currentY = lastY + deltaY;
+
+            currentX = Math.max(-12, Math.min(12, currentX));
+            currentY = Math.max(-6, Math.min(6, currentY));
+
+            const targetZ = nextZ - gap - length / 2;
+
+            const geo = new THREE.BoxGeometry(width, height, length);
+            const mat = new THREE.MeshStandardMaterial({ 
+                color: 0x1a0033, 
+                emissive: 0x00ffaa, 
+                roughness: 0.1, 
+                metalness: 0.8 
+            });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.set(currentX, currentY, targetZ);
+            mesh.receiveShadow = true;
+            scene.add(mesh);
+            platforms.push(mesh);
+
+            if (Math.random() < 0.85) {
+                spawnObstacle(mesh, width, length, currentX, currentY, targetZ);
+            }
+
+            if (Math.random() < 0.50) {
+                spawnItem(mesh, width, length, currentX, currentY, targetZ);
+            }
+
+            nextZ = targetZ - length / 2;
+            lastX = currentX;
+            lastY = currentY;
+        }
+
+        function spawnObstacle(plat, pWidth, pLength, pX, pY, pZ) {
+            const type = Math.floor(Math.random() * 3);
+            let obsGeo, obsMat, obsMesh;
+            const obsZ = pZ + (Math.random() - 0.5) * (pLength - 6);
+
+            if (type === 0) {
+                obsGeo = new THREE.BoxGeometry(pWidth * 0.98, 0.7, 0.6);
+                obsMat = new THREE.MeshStandardMaterial({ color: 0xff0055, emissive: 0xff0055 });
+                obsMesh = new THREE.Mesh(obsGeo, obsMat);
+                obsMesh.position.set(pX, pY + 0.75 + 0.35, obsZ);
+                obsMesh.castShadow = true;
+                scene.add(obsMesh);
+                obstacles.push({ mesh: obsMesh, type: 'static' });
+            } 
+            else if (type === 1) {
+                obsGeo = new THREE.BoxGeometry(pWidth * 1.02, 2.0, 1.0);
+                obsMat = new THREE.MeshStandardMaterial({ color: 0xffff00, emissive: 0xaaaa00 });
+                obsMesh = new THREE.Mesh(obsGeo, obsMat);
+                obsMesh.position.set(pX, pY + 0.75 + 0.85 + 1.0, obsZ);
+                obsMesh.castShadow = true;
+                scene.add(obsMesh);
+                obstacles.push({ mesh: obsMesh, type: 'static' });
+            } 
+            else {
+                const bWidth = pWidth * 0.45;
+                obsGeo = new THREE.BoxGeometry(bWidth, 1.6, 1.2);
+                obsMat = new THREE.MeshStandardMaterial({ color: 0x00ffff, emissive: 0x008888 });
+                obsMesh = new THREE.Mesh(obsGeo, obsMat);
+                obsMesh.position.set(pX, pY + 0.75 + 0.8, obsZ);
+                obsMesh.castShadow = true;
+                scene.add(obsMesh);
+                obstacles.push({
+                    mesh: obsMesh,
+                    type: 'moving',
+                    baseX: pX,
+                    range: (pWidth - bWidth) * 0.5,
+                    speed: 4 + Math.random() * 5, 
+                    timeOffset: Math.random() * 10
+                });
+            }
+        }
+
+        function spawnItem(plat, pWidth, pLength, pX, pY, pZ) {
+            const isShield = Math.random() < 0.10; 
+            let geo, mat, type;
+
+            if (isShield) {
+                geo = new THREE.OctahedronGeometry(0.35);
+                mat = new THREE.MeshStandardMaterial({ color: 0x00ff66, emissive: 0x00aa33, metalness: 0.9, roughness: 0.1 });
+                type = 'shield';
+            } else {
+                geo = new THREE.SphereGeometry(0.25, 16, 16);
+                mat = new THREE.MeshStandardMaterial({ color: 0x00ffff, emissive: 0x007788, metalness: 0.5 });
+                type = 'core';
+            }
+
+            const mesh = new THREE.Mesh(geo, mat);
+            const itemZ = pZ + (Math.random() - 0.5) * (pLength - 4);
+            const itemX = pX + (Math.random() - 0.5) * (pWidth - 0.8);
+            mesh.position.set(itemX, pY + 0.75 + 0.8, itemZ); 
+            scene.add(mesh);
+            items.push({ mesh: mesh, type: type });
+        }
+
+        function updatePhysics() {
+            const moveSpeed = 0.12 + gameState.speed * 0.1;
+            if (keys.Left) player.group.position.x -= moveSpeed;
+            if (keys.Right) player.group.position.x += moveSpeed;
+            
+            player.group.position.z -= gameState.speed;
+
+            if (!player.isGrounded) {
+                player.velocity.y -= 0.009; // 【核心修正】：重力從 0.014 大幅降低至 0.009，實現超遠太空漫步跳躍
+            }
+            player.group.position.y += player.velocity.y;
+
+            const playerBox = new THREE.Box3().setFromObject(player.group);
+            const feetBox = playerBox.clone();
+            feetBox.min.y -= 0.15;
+
+            let landed = false;
+            for (let plat of platforms) {
+                const platBox = new THREE.Box3().setFromObject(plat);
+                if (feetBox.intersectsBox(platBox)) {
+                    const platTop = plat.position.y + 0.75;
+                    if (player.velocity.y <= 0 && player.group.position.y >= platTop - 0.25) {
+                        player.group.position.y = platTop;
+                        player.velocity.y = 0;
+                        player.isGrounded = true;
+                        player.jumpCount = 0;
+                        landed = true;
+                        break;
+                    }
+                }
+            }
+            if (!landed) player.isGrounded = false;
+
+            if (!player.isGrounded) {
+                for (let plat of platforms) {
+                    const platBox = new THREE.Box3().setFromObject(plat);
+                    if (playerBox.intersectsBox(platBox)) {
+                        const platTop = plat.position.y + 0.75;
+                        if (player.group.position.y < platTop - 0.1) {
+                            handleCrash();
+                            return;
+                        }
+                    }
+                }
+            }
+
+            for (let i = items.length - 1; i >= 0; i--) {
+                const itemObj = items[i];
+                itemObj.mesh.rotation.y += 0.04;
+                itemObj.mesh.rotation.x += 0.02;
+
+                const itemBox = new THREE.Box3().setFromObject(itemObj.mesh);
+                if (playerBox.intersectsBox(itemBox)) {
+                    if (itemObj.type === 'shield') {
+                        player.hasShield = true;
+                        document.getElementById('shield-indicator').style.display = 'block';
+                        player.material.color.setHex(0x00ff66);
+                        player.material.emissive.setHex(0x004411);
+                    } else {
+                        gameState.coresCollected++;
+                        document.getElementById('cores-val').innerText = gameState.coresCollected;
+                    }
+                    
+                    scene.remove(itemObj.mesh);
+                    itemObj.mesh.geometry.dispose();
+                    itemObj.mesh.material.dispose();
+                    items.splice(i, 1);
+                }
+            }
+
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                const obs = obstacles[i];
+                if (obs.type === 'moving') {
+                    obs.timeOffset += 0.016;
+                    obs.mesh.position.x = obs.baseX + Math.sin(obs.timeOffset * obs.speed) * obs.range;
+                }
+                const obsBox = new THREE.Box3().setFromObject(obs.mesh);
+                if (playerBox.intersectsBox(obsBox)) {
+                    if (player.hasShield) {
+                        player.hasShield = false;
+                        document.getElementById('shield-indicator').style.display = 'none';
+                        player.material.color.setHex(0xffff00);
+                        player.material.emissive.setHex(0x555500);
+                        
+                        scene.remove(obs.mesh);
+                        obs.mesh.geometry.dispose();
+                        obs.mesh.material.dispose();
+                        obstacles.splice(i, 1);
+                    } else {
+                        endGame();
+                        return;
+                    }
+                }
+            }
+
+            if (player.group.position.y < -18) {
+                endGame();
+                return;
+            }
+        }
+
+        function handleCrash() {
+            if (player.hasShield) {
+                player.hasShield = false;
+                document.getElementById('shield-indicator').style.display = 'none';
+                player.material.color.setHex(0xffff00);
+                player.material.emissive.setHex(0x555500);
+                player.velocity.y = 0.2; 
+                player.group.position.y += 0.5;
+            } else {
+                endGame();
+            }
+        }
+
+        function manageEnvironment() {
+            while (platforms.length < 18) {
+                generatePlatform();
+            }
+
+            if (platforms.length > 0 && platforms[0].position.z > player.group.position.z + 40) {
+                const p = platforms.shift();
+                scene.remove(p);
+                p.geometry.dispose();
+                p.material.dispose();
+            }
+
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                if (obstacles[i].mesh.position.z > player.group.position.z + 40) {
+                    const o = obstacles.splice(i, 1)[0];
+                    scene.remove(o.mesh);
+                    o.mesh.geometry.dispose();
+                    o.mesh.material.dispose();
+                }
+            }
+
+            for (let i = items.length - 1; i >= 0; i--) {
+                if (items[i].mesh.position.z > player.group.position.z + 40) {
+                    const it = items.splice(i, 1)[0];
+                    scene.remove(it.mesh);
+                    it.mesh.geometry.dispose();
+                    it.mesh.material.dispose();
+                }
+            }
+
+            dirLight.position.set(player.group.position.x + 15, player.group.position.y + 25, player.group.position.z + 15);
+            dirLight.target = player.group;
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (!gameState.gameOver) {
+                if (gameState.speed < gameState.maxSpeed) {
+                    gameState.speed += gameState.acceleration;
+                }
+
+                updatePhysics();
+                manageEnvironment();
+
+                gameState.score = Math.floor(-player.group.position.z) + (gameState.coresCollected * 150);
+                document.getElementById('score-val').innerText = gameState.score;
+                document.getElementById('speed-val').innerText = (gameState.speed * 100).toFixed(0) + " km/h";
+            }
+
+            if (camera) {
+                camera.position.x = THREE.MathUtils.lerp(camera.position.x, player.group.position.x, 0.08);
+                camera.position.y = THREE.MathUtils.lerp(camera.position.y, player.group.position.y + 4.2, 0.08);
+                camera.position.z = player.group.position.z + 8.5;
+                camera.lookAt(player.group.position.x, player.group.position.y + 1.2, player.group.position.z - 3);
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        function endGame() {
+            gameState.gameOver = true;
+            document.getElementById('final-score').innerText = gameState.score;
+            document.getElementById('game-over-screen').style.display = 'flex';
+
+            if (gameState.score > gameState.highScore) {
+                gameState.highScore = gameState.score;
+                localStorage.setItem('parkour_highscore', gameState.highScore);
+                document.getElementById('highscore-val').innerText = gameState.highScore;
+            }
+        }
+
+        function resetGame() {
+            platforms.forEach(p => scene.remove(p));
+            obstacles.forEach(o => scene.remove(o.mesh));
+            items.forEach(it => scene.remove(it.mesh));
+            platforms = [];
+            obstacles = [];
+            items = [];
+
+            nextZ = 5;
+            lastX = 0;
+            lastY = 0;
+            
+            gameState.speed = gameState.initSpeedSetting; 
+            gameState.score = 0;
+            gameState.coresCollected = 0;
+            player.hasShield = false;
+
+            document.getElementById('cores-val').innerText = "0";
+            document.getElementById('shield-indicator').style.display = 'none';
+
+            const geo = new THREE.BoxGeometry(7, 1.5, 35);
+            const mat = new THREE.MeshStandardMaterial({ color: 0x220044, emissive: 0x110022 });
+            const startPlat = new THREE.Mesh(geo, mat);
+            startPlat.position.set(0, -0.75, -10);
+            startPlat.receiveShadow = true;
+            scene.add(startPlat);
+            platforms.push(startPlat);
+            nextZ = -27.5; 
+
+            player.group.position.set(0, 0, 0);
+            player.velocity.y = 0;
+            player.isGrounded = true;
+            player.jumpCount = 0;
+            player.isDucking = false;
+            
+            player.material.color.setHex(0xffff00);
+            player.material.emissive.setHex(0x555500);
+            player.mesh.scale.y = 1.0;
+            player.mesh.position.y = player.height / 2;
+
+            keys.Left = false;
+            keys.Right = false;
+
+            document.getElementById('game-over-screen').style.display = 'none';
+            gameState.gameOver = false;
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        window.onload = () => {
+            initEngine();
+            resetGame();
+            animate();
+        };
+    </script>
+</body>
+</html>
